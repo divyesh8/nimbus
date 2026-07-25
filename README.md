@@ -1,0 +1,72 @@
+# Nimbus
+
+A Redis-compatible, crash-recoverable, in-memory key-value data store written in **100% pure Java** — no frameworks, no libraries, no build-tool downloads. Just the JDK.
+
+```
+client (redis-cli / telnet / any RESP client)
+        │  RESP protocol over TCP
+        ▼
+┌─────────────────────────────────────────────┐
+│ NimbusServer     single-threaded NIO reactor │
+│   ├── ClientConnection   per-socket buffers  │
+│   ├── RespDecoder / RespWriter   wire codec  │
+│   ├── CommandDispatcher → CommandRegistry    │
+│   ├── DataStore   in-memory keyspace + TTL   │
+│   └── AofWriter / AofReplayer   persistence  │
+└─────────────────────────────────────────────┘
+        │ append-only file (fsync per write)
+        ▼
+   data/nimbus.aof   ← replayed on startup
+```
+
+## Why it's interesting
+
+- **Single-threaded NIO reactor** — one `Selector` multiplexes every client socket, the same core architecture as Redis and Nginx. Commands execute on the event-loop thread, giving per-command atomicity with zero locks.
+- **Real wire protocol** — implements RESP (REdis Serialization Protocol) incrementally, handling fragmented TCP reads and pipelined commands. Inline commands work too, so `telnet` sessions just work.
+- **Crash recovery** — every write is appended to an AOF (append-only file) and fsynced. On startup the log is replayed; a torn tail from a crash mid-append is tolerated, matching Redis's `aof-load-truncated` behavior.
+- **Two-pronged expiry** — lazy expiry on read plus an active background reaper thread, the same strategy Redis uses.
+- **Zero dependencies** — even the test harness is hand-rolled. `javac` and `java` are the entire toolchain.
+
+## Quick start
+
+```powershell
+.\build.ps1     # compile everything
+.\run.ps1       # start server on port 6380
+.\test.ps1      # run the 17-test suite
+```
+
+Talk to it from another terminal:
+
+```powershell
+# with redis-cli (if installed):
+redis-cli -p 6380
+> SET name divyesh
+> GET name
+
+# or with plain telnet:
+telnet 127.0.0.1 6380
+SET name divyesh
+GET name
+```
+
+## Supported commands
+
+`PING` `ECHO` `SET` (with `EX`/`PX` expiry) `GET` `DEL` `EXISTS` `EXPIRE` `TTL` `KEYS` (glob patterns) `FLUSHALL`
+
+## The crash-recovery demo
+
+1. Start the server, `SET` a few keys.
+2. Kill the process hard (Ctrl+C or `Stop-Process`).
+3. Restart — the log line `recovered N commands from AOF` appears and every key is back.
+
+## Layout
+
+```
+src/main/java/com/nimbus/
+  protocol/      RESP decoder/writer + protocol errors
+  store/         DataStore: keyspace, TTL, glob KEYS, reaper
+  commands/      Command interface, 10 commands, registry, dispatcher
+  persistence/   AofWriter (fsync appends), AofReplayer (startup recovery)
+  net/           NimbusServer (reactor), ClientConnection (per-socket state)
+src/test/java/   dependency-free TestKit + 17 tests
+```
