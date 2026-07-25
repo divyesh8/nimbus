@@ -31,23 +31,25 @@ client (redis-cli / telnet / any RESP client)
 
 ```powershell
 .\build.ps1     # compile everything
-.\run.ps1       # start server on port 6380
+.\run.ps1       # start server on port 6380  (terminal 1)
+.\cli.ps1       # interactive client         (terminal 2)
 .\test.ps1      # run the 17-test suite
 ```
 
-Talk to it from another terminal:
+A session looks like:
 
-```powershell
-# with redis-cli (if installed):
-redis-cli -p 6380
-> SET name divyesh
-> GET name
-
-# or with plain telnet:
-telnet 127.0.0.1 6380
-SET name divyesh
-GET name
 ```
+127.0.0.1:6380> SET name divyesh
+OK
+127.0.0.1:6380> GET name
+"divyesh"
+127.0.0.1:6380> KEYS *
+1) "name"
+```
+
+`redis-cli -p 6380` also works if you have Redis installed — the wire
+protocol is the real RESP. The bundled `NimbusCli` is a pure-Java client,
+so nothing outside the JDK is ever required.
 
 ## Supported commands
 
@@ -68,5 +70,6 @@ src/main/java/com/nimbus/
   commands/      Command interface, 10 commands, registry, dispatcher
   persistence/   AofWriter (fsync appends), AofReplayer (startup recovery)
   net/           NimbusServer (reactor), ClientConnection (per-socket state)
+  cli/           NimbusCli — interactive pure-Java client (telnet replacement)
 src/test/java/   dependency-free TestKit + 17 tests
 ```
