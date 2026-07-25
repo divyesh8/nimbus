@@ -55,7 +55,7 @@ OK
 protocol is the real RESP. The bundled `NimbusCli` is a pure-Java client,
 so nothing outside the JDK is ever required.
 
-## Supported commands (31)
+## Supported commands (32)
 
 | Type | Commands |
 |---|---|
@@ -64,7 +64,14 @@ so nothing outside the JDK is ever required.
 | Hashes | `HSET` `HGET` `HDEL` `HGETALL` `HLEN` |
 | Sets | `SADD` `SREM` `SMEMBERS` `SISMEMBER` `SCARD` |
 | Keyspace | `DEL` `EXISTS` `EXPIRE` `TTL` `TYPE` `KEYS` (glob) `FLUSHALL` |
-| Connection | `PING` `ECHO` |
+| Connection | `PING` `ECHO` `INFO` |
+
+Plus `SYNC`, handled at the connection layer — it promotes a client into a
+replica link rather than returning a reply.
+
+**Preparing for a viva or interview on this project?** See
+[docs/VIVA-PREP.md](docs/VIVA-PREP.md) — architecture walkthrough, 30 likely
+questions with answers, and a rehearsed demo script.
 | Server | `INFO` (uptime, command count, key count) |
 
 Type safety matches Redis: using a key as the wrong type returns the real
