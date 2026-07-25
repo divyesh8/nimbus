@@ -31,6 +31,10 @@ public final class CommandDispatcher {
         if (command == null) {
             return RespWriter.error("ERR unknown command '" + args.get(0) + "'");
         }
+        if (appendToAof) {
+            // Live traffic only: AOF replay at startup must not inflate the counters.
+            store.stats().recordCommand();
+        }
         byte[] reply;
         try {
             reply = command.execute(store, args);

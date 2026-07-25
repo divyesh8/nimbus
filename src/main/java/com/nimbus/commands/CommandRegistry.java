@@ -18,6 +18,7 @@ public final class CommandRegistry {
         commands.put("TTL", new TtlCommand());
         commands.put("KEYS", new KeysCommand());
         commands.put("FLUSHALL", new FlushAllCommand());
+        commands.put("INFO", new InfoCommand());
 
         commands.put("INCR", new StringCommands.Incr());
         commands.put("DECR", new StringCommands.Decr());

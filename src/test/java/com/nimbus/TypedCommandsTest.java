@@ -112,6 +112,15 @@ public final class TypedCommandsTest {
             assertEquals("+none\r\n", send(d, "TYPE", "missing"));
         });
 
+        t.test("INFO reports uptime, command count, and key count", () -> {
+            CommandDispatcher d = new CommandDispatcher(new DataStore(), null);
+            send(d, "SET", "k", "v");
+            String info = send(d, "INFO");
+            assertTrue(info.contains("total_commands_processed:"), "has command counter");
+            assertTrue(info.contains("uptime_seconds:"), "has uptime");
+            assertTrue(info.contains("keys:1"), "counts the one key");
+        });
+
         t.test("typed writes survive AOF replay", () -> {
             Path aof = tempAof();
             DataStore original = new DataStore();

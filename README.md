@@ -30,11 +30,15 @@ client (redis-cli / telnet / any RESP client)
 ## Quick start
 
 ```powershell
-.\build.ps1     # compile everything
-.\run.ps1       # start server on port 6380  (terminal 1)
-.\cli.ps1       # interactive client         (terminal 2)
-.\test.ps1      # run the 17-test suite
+.\build.ps1       # compile everything
+.\run.ps1         # start server on port 6380  (terminal 1)
+.\cli.ps1         # interactive client         (terminal 2)
+.\dashboard.ps1   # live monitoring UI         (terminal 3, optional)
+.\test.ps1        # run the 29-test suite
 ```
+
+> If the server reports "Address already in use", an old copy is still
+> running — close its window first.
 
 A session looks like:
 
@@ -61,6 +65,7 @@ so nothing outside the JDK is ever required.
 | Sets | `SADD` `SREM` `SMEMBERS` `SISMEMBER` `SCARD` |
 | Keyspace | `DEL` `EXISTS` `EXPIRE` `TTL` `TYPE` `KEYS` (glob) `FLUSHALL` |
 | Connection | `PING` `ECHO` |
+| Server | `INFO` (uptime, command count, key count) |
 
 Type safety matches Redis: using a key as the wrong type returns the real
 `WRONGTYPE` error, collection keys vanish when they empty out, and `INCR`
@@ -82,5 +87,7 @@ src/main/java/com/nimbus/
   persistence/   AofWriter (fsync appends), AofReplayer (startup recovery)
   net/           NimbusServer (reactor), ClientConnection (per-socket state)
   cli/           NimbusCli — interactive pure-Java client (telnet replacement)
-src/test/java/   dependency-free TestKit + 17 tests
+  client/        RespClient — reusable blocking client library
+  dashboard/     NimbusDashboard — live Swing monitoring UI (keys, ops/sec)
+src/test/java/   dependency-free TestKit + 29 tests
 ```

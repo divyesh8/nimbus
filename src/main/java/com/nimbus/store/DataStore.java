@@ -50,6 +50,11 @@ public final class DataStore {
     }
 
     private final ConcurrentHashMap<String, Entry> map = new ConcurrentHashMap<>();
+    private final ServerStats stats = new ServerStats();
+
+    public ServerStats stats() {
+        return stats;
+    }
 
     /** Returns the entry if present and unexpired, physically removing expired ones. */
     private Entry live(String key) {
