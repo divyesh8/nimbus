@@ -211,6 +211,72 @@ public final class DataStore {
         map.clear();
     }
 
+    /**
+     * Serializes the entire live keyspace as a list of write commands that
+     * rebuild it from scratch (starting with FLUSHALL). This is the payload
+     * a leader streams to a replica on SYNC — state transfer expressed in
+     * the same language as the AOF and the wire protocol. Runs on the
+     * reactor thread, so the snapshot is a consistent point-in-time view.
+     */
+    @SuppressWarnings("unchecked")
+    public List<List<String>> snapshot() {
+        List<List<String>> commands = new ArrayList<>();
+        commands.add(List.of("FLUSHALL"));
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, Entry> mapEntry : map.entrySet()) {
+            Entry entry = mapEntry.getValue();
+            if (entry.isExpired(now)) continue;
+            String key = mapEntry.getKey();
+            switch (entry.type) {
+                case STRING -> {
+                    if (entry.expiresAtMillis != 0) {
+                        commands.add(List.of("SET", key, (String) entry.value,
+                                "PX", String.valueOf(entry.expiresAtMillis - now)));
+                    } else {
+                        commands.add(List.of("SET", key, (String) entry.value));
+                    }
+                }
+                case LIST -> {
+                    List<String> cmd = new ArrayList<>();
+                    cmd.add("RPUSH");
+                    cmd.add(key);
+                    cmd.addAll((LinkedList<String>) entry.value);
+                    commands.add(cmd);
+                    addExpireIfAny(commands, key, entry, now);
+                }
+                case HASH -> {
+                    List<String> cmd = new ArrayList<>();
+                    cmd.add("HSET");
+                    cmd.add(key);
+                    for (Map.Entry<String, String> field
+                            : ((Map<String, String>) entry.value).entrySet()) {
+                        cmd.add(field.getKey());
+                        cmd.add(field.getValue());
+                    }
+                    commands.add(cmd);
+                    addExpireIfAny(commands, key, entry, now);
+                }
+                case SET -> {
+                    List<String> cmd = new ArrayList<>();
+                    cmd.add("SADD");
+                    cmd.add(key);
+                    cmd.addAll((Set<String>) entry.value);
+                    commands.add(cmd);
+                    addExpireIfAny(commands, key, entry, now);
+                }
+            }
+        }
+        return commands;
+    }
+
+    private static void addExpireIfAny(List<List<String>> commands, String key,
+                                       Entry entry, long now) {
+        if (entry.expiresAtMillis != 0) {
+            long seconds = Math.max(1, (entry.expiresAtMillis - now + 999) / 1000);
+            commands.add(List.of("EXPIRE", key, String.valueOf(seconds)));
+        }
+    }
+
     public int size() {
         return map.size();
     }

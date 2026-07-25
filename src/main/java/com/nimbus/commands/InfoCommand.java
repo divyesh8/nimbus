@@ -13,6 +13,9 @@ public final class InfoCommand implements Command {
         String info = "# Server\r\n"
                 + "nimbus_version:1.0\r\n"
                 + "uptime_seconds:" + store.stats().uptimeSeconds() + "\r\n"
+                + "# Replication\r\n"
+                + "role:" + store.stats().role() + "\r\n"
+                + "connected_replicas:" + store.stats().replicaCount() + "\r\n"
                 + "# Stats\r\n"
                 + "total_commands_processed:" + store.stats().totalCommands() + "\r\n"
                 + "keys:" + store.size() + "\r\n";

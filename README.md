@@ -89,6 +89,28 @@ durability/throughput trade-off, selectable at startup:
 java -cp out\main com.nimbus.net.NimbusServer 6380 data\nimbus.aof everysec
 ```
 
+## Replication (leader → follower)
+
+Start a leader, then point a replica at it:
+
+```powershell
+.\run.ps1                              # leader on 6380
+.\replica.ps1 -Port 6381 -LeaderPort 6380
+```
+
+The replica sends `SYNC`; the leader streams a point-in-time snapshot of the
+whole keyspace **expressed as commands** (`FLUSHALL`, then one rebuild command
+per key, TTLs included), then keeps streaming every subsequent write live.
+Because state transfer and the live stream share one language — RESP commands —
+the replication stream, the AOF, and the wire protocol are all the same format.
+
+- Writes sent to a replica are refused with Redis's real `READONLY` error.
+- Replicated commands are applied on the reactor thread, preserving the
+  single-mutator invariant (no locks anywhere in the data path).
+- If the leader dies, replicas keep serving reads and reconnect every 2s,
+  performing a fresh full sync when the leader returns.
+- `INFO` reports `role:master`/`role:replica` and `connected_replicas`.
+
 ## The crash-recovery demo
 
 1. Start the server, `SET` a few keys.
