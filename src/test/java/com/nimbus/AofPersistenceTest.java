@@ -71,6 +71,18 @@ public final class AofPersistenceTest {
             assertEquals(Optional.of("yes"), recovered.get("safe"));
         });
 
+        t.test("EVERYSEC policy still persists everything by close()", () -> {
+            Path aof = tempAof();
+            DataStore store = new DataStore();
+            try (AofWriter writer = new AofWriter(aof, AofWriter.FsyncPolicy.EVERYSEC)) {
+                CommandDispatcher dispatcher = new CommandDispatcher(store, writer);
+                dispatcher.dispatch(List.of("SET", "fast", "path"));
+            }
+            DataStore recovered = new DataStore();
+            assertEquals(1, AofReplayer.replay(aof, new CommandDispatcher(recovered, null)));
+            assertEquals(Optional.of("path"), recovered.get("fast"));
+        });
+
         t.test("missing AOF file replays zero commands", () -> {
             DataStore store = new DataStore();
             int replayed = AofReplayer.replay(Path.of("out/test-data/does-not-exist.aof"),

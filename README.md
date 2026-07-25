@@ -71,6 +71,24 @@ Type safety matches Redis: using a key as the wrong type returns the real
 `WRONGTYPE` error, collection keys vanish when they empty out, and `INCR`
 preserves any TTL on the key.
 
+## Performance
+
+Measured with the bundled benchmark (`.\bench.ps1` — 4 connections,
+64-byte values, pipeline 25) on a Windows 11 laptop, JDK 26:
+
+| fsync policy | SET | GET | p50 latency |
+|---|---|---|---|
+| `everysec` (Redis default) | ~30,000 ops/sec | ~28,000 ops/sec | 43 µs |
+| `always` (zero-loss) | ~2,900 ops/sec | ~65,000 ops/sec | 1.2 ms |
+
+The 10× SET gap is the cost of an fsync on every write — the classic
+durability/throughput trade-off, selectable at startup:
+
+```powershell
+.\run.ps1                          # fsync=always (zero-loss default)
+java -cp out\main com.nimbus.net.NimbusServer 6380 data\nimbus.aof everysec
+```
+
 ## The crash-recovery demo
 
 1. Start the server, `SET` a few keys.

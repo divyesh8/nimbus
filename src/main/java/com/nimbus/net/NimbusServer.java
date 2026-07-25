@@ -31,7 +31,7 @@ public final class NimbusServer {
     private final CommandDispatcher dispatcher;
     private volatile boolean running = true;
 
-    public NimbusServer(int port, Path aofPath) {
+    public NimbusServer(int port, Path aofPath, AofWriter.FsyncPolicy fsyncPolicy) {
         this.port = port;
         int replayed;
         {
@@ -39,10 +39,10 @@ public final class NimbusServer {
             CommandDispatcher replayDispatcher = new CommandDispatcher(store, null);
             replayed = AofReplayer.replay(aofPath, replayDispatcher);
         }
-        this.aofWriter = new AofWriter(aofPath);
+        this.aofWriter = new AofWriter(aofPath, fsyncPolicy);
         this.dispatcher = new CommandDispatcher(store, aofWriter);
         System.out.println("[nimbus] recovered " + replayed + " commands from AOF, "
-                + store.size() + " keys live");
+                + store.size() + " keys live (fsync=" + fsyncPolicy.name().toLowerCase() + ")");
     }
 
     public void run() throws IOException {
@@ -114,6 +114,9 @@ public final class NimbusServer {
     public static void main(String[] args) throws IOException {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : DEFAULT_PORT;
         Path aofPath = Path.of(args.length > 1 ? args[1] : "data/nimbus.aof");
-        new NimbusServer(port, aofPath).run();
+        AofWriter.FsyncPolicy policy = args.length > 2
+                ? AofWriter.FsyncPolicy.valueOf(args[2].toUpperCase())
+                : AofWriter.FsyncPolicy.ALWAYS;
+        new NimbusServer(port, aofPath, policy).run();
     }
 }
