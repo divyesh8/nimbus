@@ -18,6 +18,31 @@ public final class CommandRegistry {
         commands.put("TTL", new TtlCommand());
         commands.put("KEYS", new KeysCommand());
         commands.put("FLUSHALL", new FlushAllCommand());
+
+        commands.put("INCR", new StringCommands.Incr());
+        commands.put("DECR", new StringCommands.Decr());
+        commands.put("INCRBY", new StringCommands.IncrBy());
+        commands.put("DECRBY", new StringCommands.DecrBy());
+        commands.put("TYPE", new StringCommands.Type());
+
+        commands.put("LPUSH", new ListCommands.LPush());
+        commands.put("RPUSH", new ListCommands.RPush());
+        commands.put("LPOP", new ListCommands.LPop());
+        commands.put("RPOP", new ListCommands.RPop());
+        commands.put("LLEN", new ListCommands.LLen());
+        commands.put("LRANGE", new ListCommands.LRange());
+
+        commands.put("HSET", new HashCommands.HSet());
+        commands.put("HGET", new HashCommands.HGet());
+        commands.put("HDEL", new HashCommands.HDel());
+        commands.put("HGETALL", new HashCommands.HGetAll());
+        commands.put("HLEN", new HashCommands.HLen());
+
+        commands.put("SADD", new SetCommands.SAdd());
+        commands.put("SREM", new SetCommands.SRem());
+        commands.put("SMEMBERS", new SetCommands.SMembers());
+        commands.put("SISMEMBER", new SetCommands.SIsMember());
+        commands.put("SCARD", new SetCommands.SCard());
     }
 
     public Command lookup(String name) {

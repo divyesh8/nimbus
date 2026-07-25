@@ -51,9 +51,20 @@ OK
 protocol is the real RESP. The bundled `NimbusCli` is a pure-Java client,
 so nothing outside the JDK is ever required.
 
-## Supported commands
+## Supported commands (31)
 
-`PING` `ECHO` `SET` (with `EX`/`PX` expiry) `GET` `DEL` `EXISTS` `EXPIRE` `TTL` `KEYS` (glob patterns) `FLUSHALL`
+| Type | Commands |
+|---|---|
+| Strings | `SET` (with `EX`/`PX`) `GET` `INCR` `DECR` `INCRBY` `DECRBY` |
+| Lists | `LPUSH` `RPUSH` `LPOP` `RPOP` `LLEN` `LRANGE` (negative indexes) |
+| Hashes | `HSET` `HGET` `HDEL` `HGETALL` `HLEN` |
+| Sets | `SADD` `SREM` `SMEMBERS` `SISMEMBER` `SCARD` |
+| Keyspace | `DEL` `EXISTS` `EXPIRE` `TTL` `TYPE` `KEYS` (glob) `FLUSHALL` |
+| Connection | `PING` `ECHO` |
+
+Type safety matches Redis: using a key as the wrong type returns the real
+`WRONGTYPE` error, collection keys vanish when they empty out, and `INCR`
+preserves any TTL on the key.
 
 ## The crash-recovery demo
 

@@ -34,6 +34,8 @@ public final class CommandDispatcher {
         byte[] reply;
         try {
             reply = command.execute(store, args);
+        } catch (DataStore.WrongTypeException e) {
+            return RespWriter.error(e.getMessage());
         } catch (Exception e) {
             return RespWriter.error("ERR " + e.getMessage());
         }

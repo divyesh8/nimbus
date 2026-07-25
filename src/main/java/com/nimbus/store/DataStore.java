@@ -1,24 +1,45 @@
 package com.nimbus.store;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
- * In-memory keyspace. Thread-safe for concurrent access; expiry is lazy
- * (checked on read) plus an active background reaper (see reapExpired()),
+ * In-memory keyspace supporting Redis's core value types: string, list,
+ * hash, and set. A key holds exactly one type; using a key as the wrong
+ * type raises WrongTypeException (Redis's WRONGTYPE error).
+ *
+ * Expiry is lazy (checked on access) plus an active background reaper,
  * the same two-pronged strategy Redis itself uses.
+ *
+ * Threading: command execution happens on the single reactor thread, so
+ * the inner collections need no locking; the reaper thread only removes
+ * whole entries from the (concurrent) map, never mutates collections.
  */
 public final class DataStore {
 
+    public enum ValueType { STRING, LIST, HASH, SET }
+
+    public static final class WrongTypeException extends RuntimeException {
+        public WrongTypeException() {
+            super("WRONGTYPE Operation against a key holding the wrong kind of value");
+        }
+    }
+
     private static final class Entry {
-        final String value;
+        final ValueType type;
+        final Object value;
         volatile long expiresAtMillis;
 
-        Entry(String value, long expiresAtMillis) {
+        Entry(ValueType type, Object value, long expiresAtMillis) {
+            this.type = type;
             this.value = value;
             this.expiresAtMillis = expiresAtMillis;
         }
@@ -30,23 +51,119 @@ public final class DataStore {
 
     private final ConcurrentHashMap<String, Entry> map = new ConcurrentHashMap<>();
 
+    /** Returns the entry if present and unexpired, physically removing expired ones. */
+    private Entry live(String key) {
+        Entry entry = map.get(key);
+        if (entry == null) return null;
+        if (entry.isExpired(System.currentTimeMillis())) {
+            map.remove(key, entry);
+            return null;
+        }
+        return entry;
+    }
+
+    private Entry typed(String key, ValueType required) {
+        Entry entry = live(key);
+        if (entry != null && entry.type != required) {
+            throw new WrongTypeException();
+        }
+        return entry;
+    }
+
+    // ---- strings ----
+
     public void set(String key, String value) {
         set(key, value, 0);
     }
 
     /** expiresAtMillis == 0 means "no expiry". */
     public void set(String key, String value, long expiresAtMillis) {
-        map.put(key, new Entry(value, expiresAtMillis));
+        map.put(key, new Entry(ValueType.STRING, value, expiresAtMillis));
     }
 
     public Optional<String> get(String key) {
-        Entry entry = map.get(key);
-        if (entry == null) return Optional.empty();
-        if (entry.isExpired(System.currentTimeMillis())) {
-            map.remove(key, entry);
-            return Optional.empty();
+        Entry entry = typed(key, ValueType.STRING);
+        return entry == null ? Optional.empty() : Optional.of((String) entry.value);
+    }
+
+    /** INCR/DECR: parses the stored string as a long. Preserves any TTL, like Redis. */
+    public long increment(String key, long delta) {
+        Entry entry = typed(key, ValueType.STRING);
+        long current = 0;
+        long expiry = 0;
+        if (entry != null) {
+            try {
+                current = Long.parseLong((String) entry.value);
+            } catch (NumberFormatException e) {
+                throw new NumberFormatException("value is not an integer or out of range");
+            }
+            expiry = entry.expiresAtMillis;
         }
-        return Optional.of(entry.value);
+        long next = current + delta;
+        map.put(key, new Entry(ValueType.STRING, Long.toString(next), expiry));
+        return next;
+    }
+
+    // ---- lists ----
+
+    @SuppressWarnings("unchecked")
+    public LinkedList<String> list(String key, boolean createIfMissing) {
+        Entry entry = typed(key, ValueType.LIST);
+        if (entry == null) {
+            if (!createIfMissing) return null;
+            LinkedList<String> fresh = new LinkedList<>();
+            map.put(key, new Entry(ValueType.LIST, fresh, 0));
+            return fresh;
+        }
+        return (LinkedList<String>) entry.value;
+    }
+
+    // ---- hashes ----
+
+    @SuppressWarnings("unchecked")
+    public Map<String, String> hash(String key, boolean createIfMissing) {
+        Entry entry = typed(key, ValueType.HASH);
+        if (entry == null) {
+            if (!createIfMissing) return null;
+            Map<String, String> fresh = new LinkedHashMap<>();
+            map.put(key, new Entry(ValueType.HASH, fresh, 0));
+            return fresh;
+        }
+        return (Map<String, String>) entry.value;
+    }
+
+    // ---- sets ----
+
+    @SuppressWarnings("unchecked")
+    public Set<String> setValue(String key, boolean createIfMissing) {
+        Entry entry = typed(key, ValueType.SET);
+        if (entry == null) {
+            if (!createIfMissing) return null;
+            Set<String> fresh = new LinkedHashSet<>();
+            map.put(key, new Entry(ValueType.SET, fresh, 0));
+            return fresh;
+        }
+        return (Set<String>) entry.value;
+    }
+
+    /** Redis removes a collection key entirely once it becomes empty. */
+    public void removeIfEmpty(String key) {
+        Entry entry = live(key);
+        if (entry == null) return;
+        boolean empty = switch (entry.type) {
+            case LIST -> ((LinkedList<?>) entry.value).isEmpty();
+            case HASH -> ((Map<?, ?>) entry.value).isEmpty();
+            case SET -> ((Set<?>) entry.value).isEmpty();
+            case STRING -> false;
+        };
+        if (empty) map.remove(key);
+    }
+
+    // ---- keyspace ----
+
+    public String typeOf(String key) {
+        Entry entry = live(key);
+        return entry == null ? "none" : entry.type.name().toLowerCase();
     }
 
     public boolean delete(String key) {
@@ -54,23 +171,22 @@ public final class DataStore {
     }
 
     public boolean exists(String key) {
-        return get(key).isPresent();
+        return live(key) != null;
     }
 
     public boolean expire(String key, long ttlSeconds) {
-        Entry entry = map.get(key);
-        if (entry == null || entry.isExpired(System.currentTimeMillis())) return false;
+        Entry entry = live(key);
+        if (entry == null) return false;
         entry.expiresAtMillis = System.currentTimeMillis() + ttlSeconds * 1000;
         return true;
     }
 
     /** Redis TTL semantics: -2 = key missing, -1 = key exists with no expiry, else seconds left. */
     public long ttl(String key) {
-        Entry entry = map.get(key);
-        long now = System.currentTimeMillis();
-        if (entry == null || entry.isExpired(now)) return -2;
+        Entry entry = live(key);
+        if (entry == null) return -2;
         if (entry.expiresAtMillis == 0) return -1;
-        return Math.max(0, (entry.expiresAtMillis - now) / 1000);
+        return Math.max(0, (entry.expiresAtMillis - System.currentTimeMillis()) / 1000);
     }
 
     public List<String> keys(String pattern) {

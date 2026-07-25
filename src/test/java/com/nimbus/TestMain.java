@@ -10,6 +10,8 @@ public final class TestMain {
         ok &= DataStoreTest.run();
         System.out.println("== AOF persistence ==");
         ok &= AofPersistenceTest.run();
+        System.out.println("== Typed commands (lists/hashes/sets) ==");
+        ok &= TypedCommandsTest.run();
         System.out.println(ok ? "ALL TESTS PASSED" : "TESTS FAILED");
         System.exit(ok ? 0 : 1);
     }
